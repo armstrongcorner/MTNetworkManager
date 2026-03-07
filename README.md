@@ -24,7 +24,7 @@ Add the package in Xcode via `Add Package Dependencies`, or configure it in `Pac
 
 ```swift
 dependencies: [
-    .package(url: "<YOUR_REPO_URL>", from: "1.0.0")
+    .package(url: "<YOUR_REPO_URL>", from: "0.1.0")
 ]
 ```
 
@@ -44,13 +44,13 @@ Then add `MTNetworkManager` to your target dependencies:
 ```swift
 import Foundation
 
-struct User: Codable, Sendable {
+struct User: Codable {
     let id: Int
     let name: String
 }
 
-struct CreateUserRequest: Codable, Sendable {
-    let name: String
+struct CreateUserRequest: Codable {
+    let user: User
 }
 ```
 
@@ -76,7 +76,7 @@ let user = try await apiClient.get(
 ```swift
 let createdUser = try await apiClient.post(
     urlString: "https://example.com/users",
-    body: CreateUserRequest(name: "Armstrong"),
+    body: CreateUserRequest(user: User(id: 1, name: "Test User Name")),
     responseType: User.self
 )
 ```
@@ -86,7 +86,7 @@ let createdUser = try await apiClient.post(
 ```swift
 let result = try await apiClient.delete(
     urlString: "https://example.com/users/1",
-    body: Optional<CreateUserRequest>.none,
+    body: nil
     responseType: User.self
 )
 ```
