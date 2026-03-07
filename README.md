@@ -12,7 +12,7 @@ A lightweight networking library built with `async/await`, providing generic `GE
 
 ## Requirements
 
-- Swift 6.2+
+- Swift 5.9+
 - iOS 13+
 - macOS 10.15+
 - tvOS 13+
