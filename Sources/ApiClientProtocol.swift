@@ -15,7 +15,64 @@ public enum MTApiError: Error, Equatable {
     case httpErrorCode(Int)
 }
 
-package enum HttpMethod: String {
+package struct MTRequestContext: Sendable {
+    package let urlString: String
+    package let method: HttpMethod
+    package let headers: [String: String]?
+    package let timeout: TimeInterval
+
+    package init(
+        urlString: String,
+        method: HttpMethod,
+        headers: [String: String]?,
+        timeout: TimeInterval
+    ) {
+        self.urlString = urlString
+        self.method = method
+        self.headers = headers
+        self.timeout = timeout
+    }
+}
+
+package protocol MTRequestAdapter: Sendable {
+    func adapt(_ request: URLRequest, context: MTRequestContext) async throws -> URLRequest
+}
+
+package struct DefaultHeadersAdapter: MTRequestAdapter {
+//    private let appVersionProvider: @Sendable () -> String
+//
+//    package init(appVersionProvider: @escaping @Sendable () -> String = {
+//        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+//    }) {
+//        self.appVersionProvider = appVersionProvider
+//    }
+    private let appVersion: String
+    
+    package init(appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0") {
+        self.appVersion = appVersion
+    }
+
+    package func adapt(_ request: URLRequest, context: MTRequestContext) async throws -> URLRequest {
+        var adaptedRequest = request
+        let defaultHeaders = [
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "x-app-os": "iOS",
+//            "x-app-version": appVersionProvider()
+            "x-app-version": appVersion
+        ]
+
+        for (key, value) in defaultHeaders {
+            if adaptedRequest.value(forHTTPHeaderField: key) == nil {
+                adaptedRequest.setValue(value, forHTTPHeaderField: key)
+            }
+        }
+
+        return adaptedRequest
+    }
+}
+
+package enum HttpMethod: String, Sendable {
     case get = "GET"
     case put = "PUT"
     case post = "POST"

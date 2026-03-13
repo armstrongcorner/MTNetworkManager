@@ -183,4 +183,45 @@ final class ApiClientTests: XCTestCase {
             XCTFail("Unexpected error: \(error).")
         }
     }
+
+    func test_MTApiClient_defaultHeadersAdapter_shouldSetDefaultHeadersAndRespectOverrides() async {
+        // Given
+        let expectedAppVersion = "9.9.9"
+        sut = MTApiClient(
+            urlSession: mockUrlSession,
+            requestAdapters: [
+//                DefaultHeadersAdapter(appVersionProvider: { expectedAppVersion })
+                DefaultHeadersAdapter(appVersion: expectedAppVersion)
+            ]
+        )
+
+        MockURLProtocol.setRequestHandler { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "text/plain")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "x-app-os"), "iOS")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "x-app-version"), expectedAppVersion)
+
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, try JSONEncoder().encode(mockSuccessResponse))
+        }
+
+        do {
+            // When
+            let result = try await sut.get(
+                urlString: "https://example.com",
+                headers: ["Accept": "text/plain"],
+                responseType: MockValidResponse.self
+            )
+            
+            // Then
+            XCTAssertEqual(result?.isSuccess, true)
+        } catch {
+            XCTFail("Unexpected error: \(error).")
+        }
+    }
 }

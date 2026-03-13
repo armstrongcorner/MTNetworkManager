@@ -9,9 +9,19 @@ import Foundation
 
 public actor MTApiClient: MTApiClientProtocol {
     private let urlSession: URLSession
+    private let requestAdapters: [any MTRequestAdapter]
     
     public init(urlSession: URLSession = .shared) {
         self.urlSession = urlSession
+        self.requestAdapters = [DefaultHeadersAdapter()]
+    }
+
+    package init(
+        urlSession: URLSession = .shared,
+        requestAdapters: [any MTRequestAdapter]
+    ) {
+        self.urlSession = urlSession
+        self.requestAdapters = requestAdapters
     }
     
     // GET
@@ -103,12 +113,20 @@ private extension MTApiClient {
         var req = URLRequest(url: url)
         req.httpMethod = method.rawValue
         req.timeoutInterval = timeout
-        
-        // Set customized header
-        var newHeaders = getDefaultHeaders()
-        newHeaders.merge(headers ?? [:]) { (_, new) in new }
-        newHeaders.forEach { key, value in
+
+        headers?.forEach { key, value in
             req.setValue(value, forHTTPHeaderField: key)
+        }
+
+        let context = MTRequestContext(
+            urlString: urlString,
+            method: method,
+            headers: headers,
+            timeout: timeout
+        )
+
+        for adapter in requestAdapters {
+            req = try await adapter.adapt(req, context: context)
         }
 
         // Set body
@@ -135,23 +153,5 @@ private extension MTApiClient {
         } catch {
             throw MTApiError.decodingFailed("Failed to decode response data: \(error)")
         }
-    }
-    
-    private func getDefaultHeaders() -> [String : String] {
-        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-        
-        let headers = [
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "x-app-os": "iOS",
-            "x-app-version": appVersion,
-        ]
-
-        /*
-         You can also add auth token here like:
-         headers["Authorization"] = "Bearer \(token)"
-         */
-        
-        return headers
     }
 }
