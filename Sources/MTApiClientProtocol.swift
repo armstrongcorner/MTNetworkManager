@@ -12,7 +12,7 @@ public enum MTApiError: Error, Equatable {
     case decodingFailed(String)
     case encodingFailed(String)
     case invalidResponse
-    case httpErrorCode(Int)
+    case httpError(statusCode: Int, data: Data?)
 }
 
 package struct MTRequestContext: Sendable {
@@ -31,44 +31,6 @@ package struct MTRequestContext: Sendable {
         self.method = method
         self.headers = headers
         self.timeout = timeout
-    }
-}
-
-package protocol MTRequestAdapter: Sendable {
-    func adapt(_ request: URLRequest, context: MTRequestContext) async throws -> URLRequest
-}
-
-package struct DefaultHeadersAdapter: MTRequestAdapter {
-//    private let appVersionProvider: @Sendable () -> String
-//
-//    package init(appVersionProvider: @escaping @Sendable () -> String = {
-//        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-//    }) {
-//        self.appVersionProvider = appVersionProvider
-//    }
-    private let appVersion: String
-    
-    package init(appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0") {
-        self.appVersion = appVersion
-    }
-
-    package func adapt(_ request: URLRequest, context: MTRequestContext) async throws -> URLRequest {
-        var adaptedRequest = request
-        let defaultHeaders = [
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "x-app-os": "iOS",
-//            "x-app-version": appVersionProvider()
-            "x-app-version": appVersion
-        ]
-
-        for (key, value) in defaultHeaders {
-            if adaptedRequest.value(forHTTPHeaderField: key) == nil {
-                adaptedRequest.setValue(value, forHTTPHeaderField: key)
-            }
-        }
-
-        return adaptedRequest
     }
 }
 

@@ -7,9 +7,8 @@ let package = Package(
     name: "MTNetworkManager",
     
     platforms: [
-        .iOS(.v13),
+        .iOS(.v15),
         .macOS(.v10_15),
-        .tvOS(.v13),
         .watchOS(.v6)
     ],
     

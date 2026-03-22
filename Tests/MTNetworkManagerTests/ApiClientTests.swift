@@ -8,6 +8,14 @@
 import XCTest
 @testable import MTNetworkManager
 
+private struct MockAccessTokenProvider: MTAccessTokenProvider {
+    let token: String?
+
+    func accessToken() async throws -> String? {
+        token
+    }
+}
+
 final class ApiClientTests: XCTestCase {
     var sut: MTApiClient!
     var mockUrlSession: URLSession!
@@ -160,7 +168,9 @@ final class ApiClientTests: XCTestCase {
         }
     }
     
-    func test_MTApiClient_httpGetRequest_shouldThrowsHttpErrorCode() async {
+    func test_MTApiClient_httpGetRequest_shouldThrowHttpErrorWithStatusCodeAndData() async {
+        let errorData = #"{"message":"not found"}"#.data(using: .utf8)
+
         do {
             // Given
             MockURLProtocol.setRequestHandler { request in
@@ -170,15 +180,19 @@ final class ApiClientTests: XCTestCase {
                     httpVersion: nil,
                     headerFields: nil
                 )!
-                return (resp, nil)
+                return (resp, errorData)
             }
             
             // When
             _ = try await sut.get(urlString: "https://example.com", responseType: String.self)
-            XCTFail("Expected httpErrorCode: 404")
+            XCTFail("Expected httpError(statusCode:data:) with 404")
         } catch let error as MTApiError {
             // Then
-            XCTAssertEqual(error, .httpErrorCode(404), "Get request should be failed with 404 http status code error.")
+            XCTAssertEqual(
+                error,
+                .httpError(statusCode: 404, data: errorData),
+                "Get request should preserve the 404 status code and response data."
+            )
         } catch {
             XCTFail("Unexpected error: \(error).")
         }
@@ -190,12 +204,12 @@ final class ApiClientTests: XCTestCase {
         sut = MTApiClient(
             urlSession: mockUrlSession,
             requestAdapters: [
-//                DefaultHeadersAdapter(appVersionProvider: { expectedAppVersion })
-                DefaultHeadersAdapter(appVersion: expectedAppVersion)
+                MTDefaultHeadersAdapter(appVersion: expectedAppVersion)
             ]
         )
 
         MockURLProtocol.setRequestHandler { request in
+            // Then
             XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "text/plain")
             XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
             XCTAssertEqual(request.value(forHTTPHeaderField: "x-app-os"), "iOS")
@@ -215,6 +229,76 @@ final class ApiClientTests: XCTestCase {
             let result = try await sut.get(
                 urlString: "https://example.com",
                 headers: ["Accept": "text/plain"],
+                responseType: MockValidResponse.self
+            )
+            
+            // Then
+            XCTAssertEqual(result?.isSuccess, true)
+        } catch {
+            XCTFail("Unexpected error: \(error).")
+        }
+    }
+
+    func test_MTApiClient_accessTokenProvider_shouldSetAuthorizationHeader() async {
+        // Given
+        let expectedToken = "abc123"
+        sut = MTApiClient(
+            urlSession: mockUrlSession,
+            accessTokenProvider: MockAccessTokenProvider(token: expectedToken)
+        )
+
+        MockURLProtocol.setRequestHandler { request in
+            // Then
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(expectedToken)")
+
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, try JSONEncoder().encode(mockSuccessResponse))
+        }
+
+        do {
+            // When
+            let result = try await sut.get(
+                urlString: "https://example.com",
+                responseType: MockValidResponse.self
+            )
+            
+            // Then
+            XCTAssertEqual(result?.isSuccess, true)
+        } catch {
+            XCTFail("Unexpected error: \(error).")
+        }
+    }
+
+    func test_MTApiClient_accessTokenProvider_shouldNotOverrideAuthorizationHeader() async {
+        // Given
+        sut = MTApiClient(
+            urlSession: mockUrlSession,
+            accessTokenProvider: MockAccessTokenProvider(token: "abc123")
+        )
+
+        MockURLProtocol.setRequestHandler { request in
+            // Then
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Basic custom-token")
+
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, try JSONEncoder().encode(mockSuccessResponse))
+        }
+
+        do {
+            // When
+            let result = try await sut.get(
+                urlString: "https://example.com",
+                headers: ["Authorization": "Basic custom-token"],
                 responseType: MockValidResponse.self
             )
             

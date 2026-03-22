@@ -6,19 +6,30 @@
 //
 
 import Foundation
+import OSLog
 
 public actor MTApiClient: MTApiClientProtocol {
     private let urlSession: URLSession
-    private let requestAdapters: [any MTRequestAdapter]
+    private let requestAdapters: [MTRequestAdapter]
+
+    private let logger = Logger(subsystem: "MTNetworkManager", category: "MTApiClient")
     
-    public init(urlSession: URLSession = .shared) {
+    public init(
+        urlSession: URLSession = .shared,
+        accessTokenProvider: MTAccessTokenProvider? = nil
+    ) {
         self.urlSession = urlSession
-        self.requestAdapters = [DefaultHeadersAdapter()]
+        var requestAdapters: [MTRequestAdapter] = [MTDefaultHeadersAdapter()]
+        if let accessTokenProvider {
+            requestAdapters.append(MTAuthTokenAdapter(tokenProvider: accessTokenProvider))
+        }
+        self.requestAdapters = requestAdapters
     }
 
+    // The request adapters Not reveal to public usage
     package init(
         urlSession: URLSession = .shared,
-        requestAdapters: [any MTRequestAdapter]
+        requestAdapters: [MTRequestAdapter]
     ) {
         self.urlSession = urlSession
         self.requestAdapters = requestAdapters
@@ -137,6 +148,15 @@ private extension MTApiClient {
         // Make the request
         let (data, resp) = try await urlSession.data(for: req)
         
+        // Check returned data
+        if let jsonObject = try? JSONSerialization.jsonObject(with: data) {
+            logger.debug("Response JSON: \(String(describing: jsonObject), privacy: .public)")
+        } else if let text = String(data: data, encoding: .utf8) {
+            logger.debug("Response Text: \(text, privacy: .public)")
+        } else {
+            logger.debug("Response Data: \(String(describing: data), privacy: .public)")
+        }
+        
         // No response
         guard let httpResponse = resp as? HTTPURLResponse else {
             throw MTApiError.invalidResponse
@@ -144,7 +164,7 @@ private extension MTApiClient {
         
         // Invalid http code
         guard (200...299).contains(httpResponse.statusCode) else {
-            throw MTApiError.httpErrorCode(httpResponse.statusCode)
+            throw MTApiError.httpError(statusCode: httpResponse.statusCode, data: data)
         }
         
         // Handle result data
